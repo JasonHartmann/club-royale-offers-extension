@@ -1,8 +1,8 @@
 // Booked sailings + purchased addons. Page fetch to aws-prd.api.rccl.com fails;
 // every call goes through the gobo-rccl background channel.
 const BOOKINGS_HOST = 'https://aws-prd.api.rccl.com';
-const CATALOG_QUERY = `query WebProductsByCategory($category: String!, $passengerId: String, $shipCode: ShipCodeScalar!, $sailDate: LocalDateScalar!, $reservationId: String, $pageSize: Long, $currentPage: Long, $currencyCode: String!) {
-  products(category: $category, guestTypes: [ADULT], passengerId: $passengerId, shipCode: $shipCode, sailDate: $sailDate, reservationId: $reservationId, pageSize: $pageSize, currentPage: $currentPage, currencyIso: $currencyCode) {
+const CATALOG_QUERY = `query WebProductsByIds($shipCode: ShipCodeScalar!, $sailDate: LocalDateScalar!, $ids: [String]!, $passengerId: String, $reservationId: String, $pageSize: Long, $currentPage: Long, $currencyCode: String) {
+  products: productsByIds(shipCode: $shipCode, sailDate: $sailDate, ids: $ids, passengerId: $passengerId, reservationId: $reservationId, pageSize: $pageSize, currentPage: $currentPage, currencyIso: $currencyCode, guestTypes: [ADULT]) {
     ... on CommerceProductResultSuccess {
       commerceProducts { id title media { source { path } } price { currency promotionalPrice formattedPromotionalPrice formattedBasePrice formattedDailyPrice formattedPromoDailyPrice salesUnit { code name } } }
       pageInfo { hasNextPage }
@@ -231,9 +231,16 @@ function bookedGuestPaid(addon) {
     return g && Number.isFinite(g.paid) ? g.paid : NaN;
 }
 
-function cancelledGuestRefund(addon) {
-    const g = (addon.guests || []).find(x => (x.status || addon.itemStatus) === 'CANCELLED');
-    return g && Number.isFinite(g.refund) ? g.refund : NaN;
+function lineRefund(addon) {
+    let sum = 0;
+    let any = false;
+    (addon && addon.guests || []).forEach(g => {
+        if ((g.status || addon.itemStatus) === 'CANCELLED' && Number.isFinite(g.refund)) {
+            sum += g.refund;
+            any = true;
+        }
+    });
+    return any ? Math.round(sum * 100) / 100 : null;
 }
 
 function datesComparable(bookedDate, cancelledDate) {
@@ -253,13 +260,13 @@ function markRepurchases(addons) {
     byId.forEach(list => {
         const cancelled = list.filter(a => a.itemStatus === 'CANCELLED');
         list.filter(a => a.itemStatus === 'BOOKED').forEach(b => {
-            const now = bookedGuestPaid(b);
-            if (!Number.isFinite(now)) return;
+            const now = linePaid(b);
+            if (now == null) return;
             for (let i = 0; i < cancelled.length; i++) {
                 const c = cancelled[i];
                 if (!datesComparable(b.orderDate, c.orderDate)) continue;
-                const was = cancelledGuestRefund(c);
-                if (Number.isFinite(was) && now < was) {
+                const was = lineRefund(c);
+                if (was != null && now < was) {
                     b.repurchasedCheaper = { was: was, now: now };
                     break;
                 }
@@ -1082,13 +1089,12 @@ const Bookings = {
         sailings.forEach(s => {
             (s.rooms || []).forEach(room => {
                 (room.addons || []).forEach(addon => {
-                    if (!addon || addon.detailError || !addon.productId || !addon.category || addon.itemStatus !== 'BOOKED') return;
-                    const gk = [s.shipCode, s.sailDate, addon.category, room.passengerId, room.bookingId].join('|');
+                    if (!addon || addon.detailError || !addon.productId || addon.itemStatus !== 'BOOKED') return;
+                    const gk = [s.shipCode, s.sailDate, room.passengerId, room.bookingId].join('|');
                     if (!groups.has(gk)) {
                         groups.set(gk, {
                             shipCode: s.shipCode,
                             sailDate: s.sailDate,
-                            category: addon.category,
                             passengerId: room.passengerId,
                             reservationId: room.bookingId,
                             ids: new Set(),
@@ -1102,41 +1108,33 @@ const Bookings = {
                 });
             });
         });
-        const shelves = ['dining', 'packages', 'beverage', 'shorex'];
         for (const g of groups.values()) {
             try {
-                const found = new Map();
+                const ids = Array.from(g.ids);
                 const origin = cfg.code === 'C' ? 'https://www.celebritycruises.com' : 'https://www.royalcaribbean.com';
                 const catalogHeaders = Object.assign({}, headers, { origin: origin, referer: origin + '/' });
-                const scan = async (category) => {
-                    for (let page = 0; page < 12 && found.size < g.ids.size; page++) {
-                        const res = await this._send(cfg.catalogUrl, 'POST', catalogHeaders, JSON.stringify({
-                            query: CATALOG_QUERY,
-                            variables: {
-                                category: category,
-                                passengerId: g.passengerId || null,
-                                shipCode: g.shipCode,
-                                sailDate: g.sailDate,
-                                reservationId: g.reservationId || null,
-                                pageSize: 24,
-                                currentPage: page,
-                                currencyCode: 'USD'
-                            }
-                        }));
-                        if (!res || !res.ok || !res.json) break;
-                        const products = productsOf(res.json);
-                        if (!products) break;
-                        (products.commerceProducts || []).forEach(p => {
-                            if (p && g.ids.has(p.id)) found.set(p.id, p);
-                        });
-                        if (!products.pageInfo || products.pageInfo.hasNextPage === false) break;
-                    }
-                };
-                await scan(g.category);
-                if (found.size < g.ids.size) {
-                    for (let i = 0; i < shelves.length && found.size < g.ids.size; i++) {
-                        if (shelves[i] !== g.category) await scan(shelves[i]);
-                    }
+                const found = new Map();
+                for (let page = 0; page < 4 && found.size < ids.length; page++) {
+                    const res = await this._send(cfg.catalogUrl, 'POST', catalogHeaders, JSON.stringify({
+                        query: CATALOG_QUERY,
+                        variables: {
+                            shipCode: g.shipCode,
+                            sailDate: g.sailDate,
+                            ids: ids,
+                            passengerId: g.passengerId || null,
+                            reservationId: g.reservationId || null,
+                            pageSize: ids.length,
+                            currentPage: page,
+                            currencyCode: 'USD'
+                        }
+                    }));
+                    if (!res || !res.ok || !res.json) break;
+                    const products = productsOf(res.json);
+                    if (!products) break;
+                    (products.commerceProducts || []).forEach(p => {
+                        if (p && g.ids.has(p.id)) found.set(p.id, p);
+                    });
+                    if (!products.pageInfo || products.pageInfo.hasNextPage === false) break;
                 }
                 g.addons.forEach(addon => {
                     if (found.has(addon.productId)) applyCatalogPrice(addon, found.get(addon.productId), g.nights);

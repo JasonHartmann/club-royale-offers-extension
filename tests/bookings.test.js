@@ -214,7 +214,7 @@ describe('Bookings helpers', () => {
         expect(stale[0].guests.map(g => g.status)).toEqual(['CANCELLED', 'CANCELLED']);
         expect(stale[0].guests.map(g => g.refund)).toEqual([335.93, 335.93]);
         expect(beach[0].itemStatus).toBe('BOOKED');
-        expect(again[0].repurchasedCheaper).toEqual({ was: 335.93, now: 307.93 });
+        expect(again[0].repurchasedCheaper).toEqual({ was: 671.86, now: 615.86 });
     });
 
     test('cheaperNow only for a comparable per-seat price', () => {
