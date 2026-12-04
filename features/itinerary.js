@@ -635,7 +635,8 @@
         },
         get(key) { this._ensureLoaded(); return this._cache[key]; },
         all() { this._ensureLoaded(); return { ...this._cache }; },
-        showModal(key, sourceEl) {
+        async showModal(key, sourceEl) {
+            let finishRooms = null;
             try {
                 this._ensureLoaded();
                 const data = this._cache[key];
@@ -1065,6 +1066,40 @@
                         tbody.appendChild(tr);
                     });
                     pTable.appendChild(tbody); panel.appendChild(pTable);
+                    finishRooms = async () => {
+                        const RS = (typeof RoomSelection !== 'undefined' && RoomSelection) || (typeof window !== 'undefined' && window.RoomSelection);
+                        const packageId = RS && RS.packageIdFrom ? RS.packageIdFrom(data, sourceEl) : (data.itineraryCode || '');
+                        if (!RS || !packageId || !data.sailDate) return;
+                        const brand = RS.brandForSailing({ shipName: data.shipName });
+                        const ctx = {
+                            awardClass: originalAwardCategoryResolved || (RS.classifyAward ? RS.classifyAward(sourceEl && sourceEl.dataset && sourceEl.dataset.offerCategory) : null),
+                            awardRetail: effectiveOfferPriceNum,
+                            taxes: taxesNumber,
+                            includeTaxes: includeTaxesFlag,
+                            dualChoiceAmt: dualChoiceAmt,
+                            isGobo: isOneGuestOffer,
+                            goboOfferValue: singleGuestOfferValue,
+                            isGty: !!(sourceEl && sourceEl.dataset && sourceEl.dataset.gty === '1')
+                        };
+                        const spinner = (typeof Spinner !== 'undefined' && Spinner && Spinner.showSpinner) ? Spinner : null;
+                        const cached = RS.get(brand, packageId, data.sailDate);
+                        let entry = cached && cached.status === 'ok' ? cached : null;
+                        if (!entry) {
+                            if (spinner) spinner.showSpinner();
+                            try { entry = await RS.whenReady(brand, packageId, data.sailDate, { shipName: data.shipName }, 8000); }
+                            finally { if (spinner) spinner.hideSpinner(); }
+                        }
+                        if (!entry || entry.status !== 'ok' || !entry.subtypes) {
+                            const miss = document.createElement('div');
+                            miss.className = 'gobo-itinerary-taxes';
+                            miss.textContent = 'Room codes unavailable for this sailing.';
+                            pTable.insertAdjacentElement('afterend', miss);
+                            return;
+                        }
+                        const rows = RS.rowsForPopup(entry.subtypes, ctx);
+                        if (!rows || !rows.length) return;
+                        if (typeof paintRoomGroups === 'function') paintRoomGroups(pTable, tbody, rows, { currency: currencyFallback, includeTaxes: includeTaxesFlag, awardRetail: ctx.awardRetail });
+                    };
                     // END REPLACED BLOCK
                 }
                 if (data.taxesAndFees != null) {
@@ -1128,6 +1163,7 @@
                 }
                 const footer=document.createElement('div'); footer.className='gobo-itinerary-footer'; const updatedStr=data.updatedAt?new Date(data.updatedAt).toLocaleString():'N/A'; const hydratedStr=data.hydratedAt?new Date(data.hydratedAt).toLocaleString():updatedStr; footer.textContent=(data.hydratedAt&&data.updatedAt&&data.hydratedAt!==data.updatedAt)?`Data updated ${updatedStr} • Last refreshed ${hydratedStr}`:`Itinerary data last updated ${updatedStr}`; panel.appendChild(footer);
                 backdrop.appendChild(panel);
+                if (finishRooms) { try { await finishRooms(); } catch (e) { dbg('room codes', e); } }
                 document.body.appendChild(backdrop);
             } catch (e) { dbg('showModal error', e); }
         }

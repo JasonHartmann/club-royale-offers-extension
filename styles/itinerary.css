@@ -177,6 +177,18 @@ body.gobo-dark .gobo-itinerary-tooltip {
   font-weight: 600;
 }
 
+.gobo-itinerary-sub td:first-child { padding-left: 18px; font-weight: 500; }
+.gobo-itinerary-gty { font-weight: 400; color: #6b7280; font-size: 11px; }
+body.gobo-dark .gobo-itinerary-gty { color: #94a3b8; }
+
+.gobo-itin-toggle { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
+.gobo-itin-detail { display: none; }
+.gobo-itin-detail.open { display: table-row; }
+.gobo-itin-detail.open td { animation: gobo-row-in .16s ease; }
+@keyframes gobo-row-in { from { opacity: 0; } to { opacity: 1; } }
+body.gobo-dark .gobo-itin-toggle { color: inherit; }
+
+
 .gobo-itinerary-taxes {
   font-size: 12px;
   margin-top: 4px;

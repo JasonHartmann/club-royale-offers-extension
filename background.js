@@ -374,6 +374,24 @@
                     });
                     return true;
                 }
+                if (message && message.channel === 'gobo-rooms' && typeof message.url === 'string') {
+                    if (!/^https:\/\/www\.(royalcaribbean|celebritycruises)\.com\/room-selection\/api\/v1\/rooms\?/.test(message.url)) {
+                        sendResponse({ error: 'host' });
+                        return false;
+                    }
+                    const hdrs = message.headers || {};
+                    fetch(message.url, {
+                        method: 'GET',
+                        credentials: 'include',
+                        headers: { brand: hdrs.brand || 'R', country: hdrs.country || 'USA', 'content-type': 'application/json' }
+                    }).then(async (resp) => {
+                        const body = await resp.text();
+                        sendResponse({ ok: resp.ok, status: resp.status, body: body });
+                    }).catch((err) => {
+                        sendResponse({ error: String(err && err.message ? err.message : err) });
+                    });
+                    return true;
+                }
                 if (message && message.channel === 'gobo-flyer' && typeof message.html === 'string') {
                     try {
                         const blob = new Blob([message.html], { type: 'text/html' });

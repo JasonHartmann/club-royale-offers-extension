@@ -67,6 +67,8 @@
         "utils/utils_filter.js",
         "utils/apiClient.js",
         "features/storageShim.js",
+        "utils/roomSelection.js",
+        "features/itineraryRooms.js",
         "features/itinerary.js",
         "features/advancedItinerarySearch.js",
         "features/profileIdManager.js",
