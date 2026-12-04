@@ -32,7 +32,7 @@
         if (/AQUA/.test(up)) return 'AQUA';
         if (/CONCIERGE/.test(up)) return 'CONCIERGE';
         if (/SUITE|DELUXE/.test(up)) return 'DELUXE';
-        if (/BALCON/.test(up)) return 'BALCONY';
+        if (/BALCON|VERANDA/.test(up)) return 'BALCONY';
         if (/OCEAN|OUTSIDE/.test(up)) return 'OUTSIDE';
         if (/INTERIOR|INSIDE/.test(up)) return 'INTERIOR';
         return null;
@@ -231,15 +231,16 @@
             subs.forEach(s => {
                 const isAward = award && s === award;
                 const retail = retailOf(s);
-                const youPay = isAward
+                const dual = ctx.dualChoiceAmt != null && isFinite(Number(ctx.dualChoiceAmt)) && Number(ctx.dualChoiceAmt) > 0;
+                const goboAward = isAward && ctx.isGobo && !dual;
+                const youPay = (isAward && !goboAward)
                     ? (ctx.includeTaxes !== false ? (Number(ctx.taxes) || 0) : 0)
                     : youPayForCode(Object.assign({}, ctx, { codeRetail: retail, codeClass: s.cls, awardRetail: awardRetail }));
                 const codeIdx = classIndex(s.cls);
                 const awardIdx = classIndex(ctx.awardClass);
                 const above = codeIdx >= 0 && awardIdx >= 0 && codeIdx > awardIdx;
                 const sameHigher = s.cls === ctx.awardClass && isFinite(awardRetail) && retail > awardRetail + 0.005;
-                const dual = ctx.dualChoiceAmt != null && isFinite(Number(ctx.dualChoiceAmt)) && Number(ctx.dualChoiceAmt) > 0;
-                const taxesOnly = !!isAward || (dual ? (!above && !sameHigher) : (!ctx.isGobo && isFinite(awardRetail) && retail <= awardRetail + 0.005));
+                const taxesOnly = (isAward && !goboAward) || (dual ? (!above && !sameHigher) : (!ctx.isGobo && isFinite(awardRetail) && retail <= awardRetail + 0.005));
                 let note = '';
                 if (s.guarantee) note = 'GTY';
                 else if (s.available != null && isFinite(s.available)) note = s.available + ' left';

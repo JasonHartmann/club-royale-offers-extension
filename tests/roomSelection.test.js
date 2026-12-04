@@ -31,6 +31,19 @@ describe('room code You Pay', () => {
         const rows = RS.rowsForPopup(jewel, Object.assign({}, ctx, { isGty: false }));
         expect(rows.find(r => r.award).code).toBe('CO');
     });
+    test('a 1-guest award uses the GOBO formula, not taxes', () => {
+        const rows = RS.rowsForPopup(jewel, Object.assign({}, ctx, { isGobo: true, goboOfferValue: 400 }));
+        const yo = rows.find(r => r.award);
+        expect(yo.youPay).toBeCloseTo(691.64, 2);
+        expect(yo.taxesOnly).toBe(false);
+    });
+
+    test('Veranda is Celebrity balcony, so a suite is above the award', () => {
+        expect(RS.classifyAward('Veranda')).toBe('BALCONY');
+        const pay = RS.youPayForCode({ codeRetail: 2000, codeClass: 'DELUXE', awardRetail: 800, awardClass: RS.classifyAward('Veranda'), taxes: 200, includeTaxes: true, dualChoiceAmt: 550 });
+        expect(pay).toBeGreaterThan(200);
+    });
+
 
     test('dual-choice credit applies only above the awarded class', () => {
         const xb = RS.youPayForCode({ codeRetail: 983.64, codeClass: 'BALCONY', awardRetail: 941.64, awardClass: 'OUTSIDE', taxes: 245.64, includeTaxes: true, dualChoiceAmt: 800 });
